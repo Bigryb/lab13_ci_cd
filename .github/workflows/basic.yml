@@ -1,0 +1,72 @@
+name: LR13 - Canary Deployment
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test Flask versions
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        version: [v1, v2]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --build-arg APP_VERSION=${{ matrix.version }} \
+            -t lab13-flask:${{ matrix.version }} .
+
+      - name: Run Docker container
+        run: |
+          docker run -d \
+            --name flask-test \
+            -p 5000:5000 \
+            lab13-flask:${{ matrix.version }}
+
+      - name: Wait for application
+        run: |
+          curl --fail --silent --show-error \
+            --retry 20 \
+            --retry-connrefused \
+            --retry-delay 1 \
+            http://localhost:5000/health
+
+      - name: Check application version
+        env:
+          EXPECTED_VERSION: ${{ matrix.version }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.request import urlopen
+
+          expected = os.environ["EXPECTED_VERSION"]
+
+          with urlopen("http://localhost:5000/") as response:
+              data = json.loads(response.read())
+
+          assert data["version"] == expected
+
+          print(f"Expected version: {expected}")
+          print(f"Actual version: {data['version']}")
+          print("Smoke test passed")
+          PY
+
+      - name: Show container logs
+        if: always()
+        run: docker logs flask-test || true
+
+      - name: Remove container
+        if: always()
+        run: docker rm -f flask-test || true

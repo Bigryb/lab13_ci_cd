@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flask-canary
+  namespace: lab13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: flask
+      version: canary
+  template:
+    metadata:
+      labels:
+        app: flask
+        version: canary
+    spec:
+      containers:
+        - name: flask
+          image: lab13-flask:v2
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 5000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 2
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flask-canary
+  namespace: lab13
+spec:
+  type: ClusterIP
+  selector:
+    app: flask
+    version: canary
+  ports:
+    - port: 80
+      targetPort: 5000
